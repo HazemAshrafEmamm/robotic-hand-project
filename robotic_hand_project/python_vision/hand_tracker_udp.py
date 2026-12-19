@@ -145,30 +145,37 @@ def classify_gesture(angles: list[int]) -> str:
 # =============================================================================
 def analyze_binary_hand(frame_bgr: np.ndarray, is_roi: bool = False):
     """
-    Analyze a binary hand silhouette (white hand mask on black background)
-    using classical OpenCV:
-      - Grayscale + Otsu/high-contrast threshold + Morphological cleanup
-      - Largest contour + area noise guard + Distance Transform palm center & radius
-      - Convex Hull & Convexity Defects + scale-invariant fingertip clustering
+    Analyze a binary hand silhouette (white-on-black) OR black-outline line drawing
+    (black-on-white) using classical OpenCV:
+      - Auto-detect background polarity from border pixels (Otsu binary vs inverted)
+      - Morphological cleanup + Largest external contour filled into a solid silhouette
+      - Distance Transform palm center & radius + Moments fallback
+      - Convex Hull & Convexity Defects + radial-peak fingertip detection (supports
+        both spread V-shape and touching parallel raised fingers)
     Returns:
       (angles, gesture, found, debug_info)
     """
     gray = cv2.cvtColor(frame_bgr, cv2.COLOR_BGR2GRAY)
-    otsu_val, thresh = cv2.threshold(gray, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
 
-    if is_roi:
-        # High-contrast threshold inside live ROI to separate bright white hand on dark screen from reflections
-        if int(np.max(gray)) >= 185:
-            high_thresh = max(float(otsu_val), 180.0)
-            _, thresh = cv2.threshold(gray, high_thresh, 255, cv2.THRESH_BINARY)
-    else:
-        # Ensure foreground (hand) is white; if background is mostly white, invert
-        if np.mean(thresh) > 180:
-            thresh = cv2.bitwise_not(thresh)
+    # 1. Auto-detect background polarity from border pixels
+    border_pixels = np.concatenate([gray[0, :], gray[-1, :], gray[:, 0], gray[:, -1]])
+    is_light_bg = float(np.median(border_pixels)) > 127.0
 
     kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5))
-    mask = cv2.morphologyEx(thresh, cv2.MORPH_OPEN, kernel, iterations=1)
-    mask = cv2.morphologyEx(mask, cv2.MORPH_CLOSE, kernel, iterations=2)
+
+    if is_light_bg:
+        # Black-outline / dark hand on white background -> invert so hand is white
+        _, thresh = cv2.threshold(gray, 0, 255, cv2.THRESH_BINARY_INV + cv2.THRESH_OTSU)
+        # Close tiny gaps in line-art outlines without eroding thin strokes
+        mask = cv2.morphologyEx(thresh, cv2.MORPH_CLOSE, kernel, iterations=2)
+    else:
+        # White hand on dark/black background (existing logic preserved)
+        otsu_val, thresh = cv2.threshold(gray, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
+        if is_roi and int(np.max(gray)) >= 185:
+            high_thresh = max(float(otsu_val), 180.0)
+            _, thresh = cv2.threshold(gray, high_thresh, 255, cv2.THRESH_BINARY)
+        mask = cv2.morphologyEx(thresh, cv2.MORPH_OPEN, kernel, iterations=1)
+        mask = cv2.morphologyEx(mask, cv2.MORPH_CLOSE, kernel, iterations=2)
 
     contours, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
     if not contours:
@@ -184,11 +191,18 @@ def analyze_binary_hand(frame_bgr: np.ndarray, is_roi: bool = False):
         if area < 1500:
             return [MIN_ANGLE] * 5, "No Hand", False, {"mask": mask}
 
-    # Clean single-hand mask for distance transform
+    # 2. Fill largest external contour into a clean solid white-on-black silhouette
+    #    (converts hollow line-art drawings into a solid hand mask)
     hand_mask = np.zeros_like(mask)
     cv2.drawContours(hand_mask, [contour], -1, 255, thickness=cv2.FILLED)
 
-    # Palm center & inscribed radius via Distance Transform (scale-invariant)
+    # Extract dense perimeter contour from the filled solid mask for accurate peak detection
+    dense_contours, _ = cv2.findContours(hand_mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
+    if not dense_contours:
+        return [MIN_ANGLE] * 5, "No Hand", False, {"mask": hand_mask}
+    dense_contour = max(dense_contours, key=cv2.contourArea)
+
+    # 3. Palm center & inscribed radius via Distance Transform (scale-invariant)
     dist_map = cv2.distanceTransform(hand_mask, cv2.DIST_L2, 5)
     _, max_val, _, max_loc = cv2.minMaxLoc(dist_map)
     cX, cY = int(max_loc[0]), int(max_loc[1])
@@ -200,23 +214,40 @@ def analyze_binary_hand(frame_bgr: np.ndarray, is_roi: bool = False):
         cX = int(M["m10"] / M["m00"])
         cY = int(M["m01"] / M["m00"])
 
-    # Convex hull & convexity defects
+    # 4. Convex hull & convexity defects (Lecture 6)
     hull_pts = cv2.convexHull(contour, returnPoints=True)
     hull_idx = cv2.convexHull(contour, returnPoints=False)
 
-    # Collect candidate fingertip points from convex hull vertices
-    # Filter out wrist/forearm points below the palm (y > cY + 0.75 * palm_r)
-    raw_candidates = []
-    for pt in hull_pts[:, 0, :]:
-        px, py = int(pt[0]), int(pt[1])
-        dist = math.hypot(px - cX, py - cY)
-        if dist > 1.62 * palm_r and py < (cY + 0.75 * palm_r):
-            raw_candidates.append((px, py, dist))
+    # 5. Radial-peak fingertip detection along dense filled contour
+    #    Detects both spread fingers and touching parallel fingers cleanly.
+    pts = dense_contour[:, 0, :].astype(np.float64)
+    dists = np.hypot(pts[:, 0] - cX, pts[:, 1] - cY)
 
-    # Cluster nearby hull vertices (within 0.55 * palm_r) and keep the farthest point per cluster
+    n_pts = len(dists)
+    smooth_win = max(5, int(round(0.10 * palm_r))) | 1  # odd window
+    pad = smooth_win // 2
+    padded = np.concatenate([dists[-pad:], dists, dists[:pad]])
+    smooth_dists = np.convolve(padded, np.ones(smooth_win) / smooth_win, mode="valid")
+
+    # Find local maxima above fingertip threshold and above wrist cutoff
+    raw_candidates = []
+    half_nbhd = max(3, int(round(0.08 * palm_r)))
+    for i in range(n_pts):
+        if smooth_dists[i] <= 1.62 * palm_r:
+            continue
+        px, py = int(pts[i, 0]), int(pts[i, 1])
+        if py >= (cY + 0.75 * palm_r):
+            continue
+        # Check local maximum in circular neighborhood
+        idxs = (np.arange(i - half_nbhd, i + half_nbhd + 1)) % n_pts
+        if smooth_dists[i] >= np.max(smooth_dists[idxs]):
+            raw_candidates.append((px, py, float(dists[i])))
+
+    # Cluster nearby peaks (within 0.32 * palm_r) to avoid double-counting a single finger
+    # while keeping adjacent parallel touching fingertips (~0.38-0.50 * palm_r apart) distinct.
     raw_candidates.sort(key=lambda item: item[2], reverse=True)
     fingertips = []
-    min_cluster_dist = 0.55 * palm_r
+    min_cluster_dist = 0.32 * palm_r
     for px, py, dist in raw_candidates:
         if all(math.hypot(px - fx, py - fy) > min_cluster_dist for fx, fy in fingertips):
             fingertips.append((px, py))
@@ -260,7 +291,7 @@ def analyze_binary_hand(frame_bgr: np.ndarray, is_roi: bool = False):
 
     gesture = classify_gesture(angles)
     debug_info = {
-        "mask": mask,
+        "mask": hand_mask,
         "contour": contour,
         "hull": hull_pts,
         "palm_center": (cX, cY),

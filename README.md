@@ -1,0 +1,137 @@
+# 5-DOF Vision-Guided Robotic Hand Emulator
+
+**University / Course:** Helwan National University (HNU) — *Robotic Systems Programming* (Assist. Prof. Rasha Fathy Aly Mostafa)  
+**Track:** Division A — 5-DOF Tendon-Driven Anthropomorphic Robotic Hand
+
+An end-to-end real-time robotic hand emulation pipeline that tracks human hand gestures (and binary/line-art silhouettes) in Python, filters and visualizes them through a 3D Digital Twin in MATLAB/Simulink (Simscape Multibody), and actuates a 5-DOF tendon-driven physical robotic hand via Arduino Uno.
+
+---
+
+## End-to-End Architecture
+
+```text
+Python (OpenCV + MediaPipe)  ──[Local UDP :5005]──►  MATLAB / Simulink  ──[USB Serial 115200]──►  Arduino Uno (5x SG90)
+   hand_tracker_udp.py                                (EMA Low-Pass Filter,                       hand_v2.ino
+                                                       [15, 165] Safety Clamp,
+                                                       3D Digital Twin)
+```
+
+> **Integration Rule:** Python never communicates directly with the Arduino. All motion commands pass through MATLAB/Simulink for low-pass filtering, mechanical safety clamping (`[15°, 165°]`), and 3D Digital Twin synchronization.
+
+---
+
+## Hardware Demo Gallery (Round 1 Verified Gestures)
+
+| Open Palm | Fist | Peace | Point | OK |
+| :---: | :---: | :---: | :---: | :---: |
+| ![Open Palm](assets/hardware_demos/OpenPalm.jpeg) | ![Fist](assets/hardware_demos/Fist.jpeg) | ![Peace](assets/hardware_demos/Peace.jpeg) | ![Point](assets/hardware_demos/Point.jpeg) | ![OK](assets/hardware_demos/Ok.jpeg) |
+| `<15,15,15,15,15>` | `<165,165,165,165,165>` | `<165,15,15,165,165>` | `<165,15,165,165,165>` | `<165,165,15,15,15>` |
+
+---
+
+## Hardware & Electronics Summary
+
+- **Mechanism:** 5-finger articulated anthropomorphic hand with straw tendon guides, nylon fishing-line tendons, and elastic return bands.
+- **Actuators:** 5× `SG90` micro-servos driven by an **Arduino Uno**.
+- **Power Distribution:** Dedicated external **`5V / 2A`** power supply with a **`1000µF` decoupling capacitor** across the power rails and a **Common Ground** tied to the Arduino Uno to prevent brownouts and voltage-dip resets.
+- **Firmware Safety & Smooth Motion:** `hand_v2.ino` runs non-blocking smooth stepping (`2°` per `10 ms` via `millis()`), enforces mechanical safety limits `[15°, 165°]`, and handles physical servo orientation internally so Python and MATLAB always send standard logical angles (`15` = Open, `165` = Closed).
+
+### Arduino Uno Pinout
+
+| Servo | Finger | Arduino Pin | Physical Orientation | Logical Open → Closed |
+| :---: | :--- | :---: | :---: | :---: |
+| `S1` | Thumb  | **D3**  | Reversed | `15°` → `165°` |
+| `S2` | Index  | **D5**  | Normal   | `15°` → `165°` |
+| `S3` | Middle | **D6**  | Reversed | `15°` → `165°` |
+| `S4` | Ring   | **D9**  | Reversed | `15°` → `165°` |
+| `S5` | Pinky  | **D10** | Reversed | `15°` → `165°` |
+
+---
+
+## Project Structure
+
+```text
+RoboticsHandProject/
+├── README.md
+├── assets/
+│   ├── hardware_demos/                # 5 physical Round-1 gesture demo photos
+│   └── test_images/                   # Binary & line-art test silhouettes (peace_v_dark.jpeg, peace_parallel_light.png)
+├── docs/                              # Final technical report PDF
+└── robotic_hand_project/
+    ├── arduino_firmware/
+    │   └── hand_v2/
+    │       └── hand_v2.ino            # Arduino Uno 5x SG90 smooth-stepping firmware (115200 baud)
+    ├── matlab_simulink/
+    │   ├── build_hand_simscape.m      # Programmatically builds the Lecture 8 Simscape Multibody model
+    │   ├── robotic_hand_twin.slx      # Generated 5-DOF 3D Simscape Multibody Digital Twin
+    │   └── matlab_udp_serial_bridge.m # Real-time UDP receiver, EMA filter, 3D Twin, & Serial bridge
+    └── python_vision/
+        ├── hand_tracker_udp.py        # OpenCV + MediaPipe + Binary CV tracker & UDP streamer (>= 20 Hz)
+        └── hand_landmarker.task       # MediaPipe HandLandmarker model (auto-downloaded if missing)
+```
+
+---
+
+## Communication Protocol
+
+- **Logical Angle Range:** `15` (Fully Open) to `165` (Fully Closed) for `[Thumb, Index, Middle, Ring, Pinky]`.
+- **UDP Payload (Python → MATLAB):** `a1,a2,a3,a4,a5` on `127.0.0.1:5005` (e.g., `15,15,15,15,15`).
+- **Serial Packet (MATLAB → Arduino):** `<a1,a2,a3,a4,a5>\n` at `115200` baud (paced at `25 Hz`).
+
+---
+
+## Step-by-Step Run Instructions
+
+### 1. View or Rebuild the Simscape Multibody 3D Digital Twin
+`robotic_hand_twin.slx` is pre-generated. To open it in **3D Mechanics Explorer** or rebuild it in MATLAB:
+```matlab
+cd robotic_hand_project/matlab_simulink
+build_hand_simscape()   % Optional: regenerates robotic_hand_twin.slx
+sim('robotic_hand_twin')
+```
+
+### 2. Start the MATLAB UDP-to-Serial Bridge
+1. Open `robotic_hand_project/matlab_simulink/matlab_udp_serial_bridge.m` in MATLAB.
+2. Configure the flags at the top of the file:
+   - `ENABLE_ARDUINO = false;` → **Dry-Run Mode** (test Python → MATLAB 3D Twin without hardware).
+   - `ENABLE_ARDUINO = true;` → **Live Hardware Mode** (auto-detects `/dev/cu.usbmodem*`, `/dev/cu.usbserial*`, or `COM*` and streams `<a1,a2,a3,a4,a5>` at `115200` baud).
+   - `USE_SIMSCAPE_LIVE = false;` → Uses the fast real-time MATLAB 3D Digital Twin figure (set `true` to also push live angles into `robotic_hand_twin.slx`).
+3. Run:
+```matlab
+cd robotic_hand_project/matlab_simulink
+matlab_udp_serial_bridge()
+```
+
+### 3. Start the Python Vision Tracker
+In a terminal from the repository root:
+```bash
+cd robotic_hand_project/python_vision
+python3 hand_tracker_udp.py
+```
+
+#### Live Keyboard Controls
+| Key | Action |
+| :---: | :--- |
+| `m` | Toggle between `MEDIAPIPE` (live human hand tracking) and `BINARY_CV` (B&W silhouettes & black-on-white line-art with auto-polarity detection) |
+| `w` / `a` / `s` / `d` | Move the interactive ROI box up / left / down / right in `BINARY_CV` mode |
+| `+` / `-` | Increase / decrease the ROI box size in `BINARY_CV` mode |
+| `r` | Reset the ROI box to default centered position and size |
+| `q` or `ESC` | Cleanly close the webcam window and UDP socket |
+
+#### Static Test Image Mode (`--image`)
+Test binary or line-art hand silhouettes directly without a webcam (streams at `25 Hz` over UDP):
+```bash
+cd robotic_hand_project/python_vision
+python3 hand_tracker_udp.py --image ../../assets/test_images/peace_v_dark.jpeg
+python3 hand_tracker_udp.py --image ../../assets/test_images/peace_parallel_light.png
+```
+
+Press **`Ctrl+C`** in MATLAB (or close the 3D Digital Twin window) to return the hand to Open Palm (`<15,15,15,15,15>`) and release the Serial/UDP ports cleanly.
+
+---
+
+## Troubleshooting (macOS)
+
+- **Webcam won't open:** Grant Camera permission to Terminal / VS Code in *System Settings → Privacy & Security → Camera*.
+- **Arduino port not found:** Run `serialportlist("available")` in MATLAB and set `ARDUINO_PORT` manually at the top of `matlab_udp_serial_bridge.m`. Ensure the Arduino IDE Serial Monitor is closed so it does not lock the port.
+- **Jittery finger motion:** Lower `ALPHA` in `matlab_udp_serial_bridge.m` (e.g., `0.25` → `0.15`); for faster response, increase `ALPHA` to `0.35`.
