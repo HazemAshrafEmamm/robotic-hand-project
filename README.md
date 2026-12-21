@@ -1,9 +1,26 @@
 # 5-DOF Vision-Guided Robotic Hand Emulator
 
 **University / Course:** Helwan National University (HNU) — *Robotic Systems Programming* (Assist. Prof. Rasha Fathy Aly Mostafa)  
-**Track:** Division A — 5-DOF Tendon-Driven Anthropomorphic Robotic Hand
+**Team:** **TEAM 9** — 5-DOF Tendon-Driven Anthropomorphic Robotic Hand
 
 An end-to-end real-time robotic hand emulation pipeline that tracks human hand gestures (and binary/line-art silhouettes) in Python, filters and visualizes them through a 3D Digital Twin in MATLAB/Simulink (Simscape Multibody), and actuates a 5-DOF tendon-driven physical robotic hand via Arduino Uno.
+
+### Quick Links
+- **Full Demo Video (2× Speed):** [Watch `Robotics_hand_video_x2.mp4`](assets/video/Robotics_hand_video_x2.mp4)
+- **Full Technical Report (PDF):** [Read `Team9_Robotic_Hand_Report.pdf`](docs/Team9_Robotic_Hand_Report.pdf)
+
+---
+
+## Team 9
+
+| # | Student Name | ID Code | Sub-Team |
+| :---: | :--- | :---: | :--- |
+| 1 | حازم أشرف امام احمد (Hazem Ashraf Emam Ahmed) | `921220042` | **Hardware & Embedded** |
+| 2 | زياد محمد ثروت محمد (Ziad Mohamed Tharwat) | `921220053` | **Hardware & Embedded** |
+| 3 | سلمان محمود عاشور عبد الصمد (Salman Mahmoud Ashour) | `921220057` | **Computer Vision** |
+| 4 | خالد احمد أبو السعود دياب (Khaled Ahmed Abouelsoud) | `921220045` | **Computer Vision** |
+| 5 | اروى سعد احمد رجب (Arwa Saad Ahmed Ragab) | `921220024` | **MATLAB Simulation** |
+| 6 | حازم احمد عبد الجيد عبد اللطيف (Hazem Ahmed Abdelgied) | `921220041` | **MATLAB Simulation** |
 
 ---
 
@@ -20,20 +37,11 @@ Python (OpenCV + MediaPipe)  ──[Local UDP :5005]──►  MATLAB / Simulink
 
 ---
 
-## Hardware Demo Gallery (Round 1 Verified Gestures)
-
-| Open Palm | Fist | Peace | Point | OK |
-| :---: | :---: | :---: | :---: | :---: |
-| ![Open Palm](assets/hardware_demos/OpenPalm.jpeg) | ![Fist](assets/hardware_demos/Fist.jpeg) | ![Peace](assets/hardware_demos/Peace.jpeg) | ![Point](assets/hardware_demos/Point.jpeg) | ![OK](assets/hardware_demos/Ok.jpeg) |
-| `<15,15,15,15,15>` | `<165,165,165,165,165>` | `<165,15,15,165,165>` | `<165,15,165,165,165>` | `<165,165,15,15,15>` |
-
----
-
 ## Hardware & Electronics Summary
 
 - **Mechanism:** 5-finger articulated anthropomorphic hand with straw tendon guides, nylon fishing-line tendons, and elastic return bands.
 - **Actuators:** 5× `SG90` micro-servos driven by an **Arduino Uno**.
-- **Power Distribution:** Dedicated external **`5V / 2A`** power supply with a **`1000µF` decoupling capacitor** across the power rails and a **Common Ground** tied to the Arduino Uno to prevent brownouts and voltage-dip resets.
+- **Power Distribution & Dual Decoupling:** Dedicated external **`5V / 2A`** power supply with both a **`1000µF` electrolytic capacitor** (bulk current buffering against servo startup dips) and a **`0.1µF` (`100 nF`) ceramic disc capacitor** (high-frequency switching noise filtering) across the power rails, plus a mandatory **Common Ground** tied to the Arduino Uno.
 - **Firmware Safety & Smooth Motion:** `hand_v2.ino` runs non-blocking smooth stepping (`2°` per `10 ms` via `millis()`), enforces mechanical safety limits `[15°, 165°]`, and handles physical servo orientation internally so Python and MATLAB always send standard logical angles (`15` = Open, `165` = Closed).
 
 ### Arduino Uno Pinout
@@ -46,6 +54,49 @@ Python (OpenCV + MediaPipe)  ──[Local UDP :5005]──►  MATLAB / Simulink
 | `S4` | Ring   | **D9**  | Reversed | `15°` → `165°` |
 | `S5` | Pinky  | **D10** | Reversed | `15°` → `165°` |
 
+### Physical Hardware Assembly & Round 1 Demo Gallery
+
+| Physical Assembly (5× SG90, Breadboard Decoupling, Arduino Uno & Simulink) |
+| :---: |
+| ![Physical Hardware Assembly](assets/report_images/hardware.jpeg) |
+
+| Open Palm | Fist | Peace | Point | OK |
+| :---: | :---: | :---: | :---: | :---: |
+| ![Open Palm](assets/hardware_demos/OpenPalm.jpeg) | ![Fist](assets/hardware_demos/Fist.jpeg) | ![Peace](assets/hardware_demos/Peace.jpeg) | ![Point](assets/hardware_demos/Point.jpeg) | ![OK](assets/hardware_demos/Ok.jpeg) |
+| `<15,15,15,15,15>` | `<165,165,165,165,165>` | `<165,15,15,165,165>` | `<165,15,165,165,165>` | `<165,165,15,15,15>` |
+
+---
+
+## Simulink & MATLAB Digital Twin Gallery
+
+| Simscape Multibody Block Diagram (`robotic_hand_twin.slx`) | Real-Time MATLAB 3D Digital Twin |
+| :---: | :---: |
+| ![Simulink Simscape Multibody Model](assets/report_images/simulink_blocks.png) | ![MATLAB 3D Digital Twin](assets/report_images/matlab_3d_figure.png) |
+
+---
+
+## Live Integration Gallery (Camera + Simulation + Hardware)
+
+### Live `MEDIAPIPE` Mode (All 5 Round-1 Gestures)
+
+| Open Palm (`<15,15,15,15,15>`) | Fist (`<165,165,165,165,165>`) |
+| :---: | :---: |
+| ![Live MediaPipe Open Palm](assets/report_images/Test%20Pro/OpenPalm.png) | ![Live MediaPipe Fist](assets/report_images/Test%20Pro/Fist.png) |
+
+| Peace (`<165,15,15,165,165>`) | Point (`<165,15,165,165,165>`) | OK (`<165,165,15,15,15>`) |
+| :---: | :---: | :---: |
+| ![Live MediaPipe Peace](assets/report_images/Test%20Pro/Peace.png) | ![Live MediaPipe Point](assets/report_images/Test%20Pro/Point.png) | ![Live MediaPipe OK](assets/report_images/Test%20Pro/Ok.png) |
+
+### Live `BINARY_CV` ROI & Static `--image` Silhouette Modes
+
+| Live `BINARY_CV` Webcam ROI (White-on-Black Peace) | Live `BINARY_CV` Webcam ROI (Tracking Verification) |
+| :---: | :---: |
+| ![Live BINARY_CV ROI 1](assets/report_images/Test%20Pro/Screenshot%202026-12-21%20at%2012.42.33%E2%80%AFAM.png) | ![Live BINARY_CV ROI 2](assets/report_images/Test%20Pro/Screenshot%202026-12-21%20at%2012.42.53%E2%80%AFAM.png) |
+
+| `--image` Black-on-White Parallel Peace (`peace_parallel_light.png`) | `--image` White-on-Black V-Shape Peace (`peace_v_dark.jpeg`) |
+| :---: | :---: |
+| ![CLI Image Parallel Peace](assets/report_images/Test%20Pro/Screenshot%202026-12-21%20at%2012.43.43%E2%80%AFAM.png) | ![CLI Image V-Dark Peace](assets/report_images/Test%20Pro/Screenshot%202026-12-21%20at%2012.44.39%E2%80%AFAM.png) |
+
 ---
 
 ## Project Structure
@@ -55,8 +106,13 @@ RoboticsHandProject/
 ├── README.md
 ├── assets/
 │   ├── hardware_demos/                # 5 physical Round-1 gesture demo photos
-│   └── test_images/                   # Binary & line-art test silhouettes (peace_v_dark.jpeg, peace_parallel_light.png)
-├── docs/                              # Final technical report PDF
+│   ├── report_images/                 # Simulink, MATLAB 3D, hardware assembly, & Test Pro live screenshots
+│   ├── test_images/                   # Binary & line-art test silhouettes (peace_v_dark.jpeg, peace_parallel_light.png)
+│   └── video/
+│       └── Robotics_hand_video_x2.mp4 # Full system demo video (2x speed)
+├── docs/
+│   ├── Team9_Robotic_Hand_Report.pdf  # Final print-ready Technical Report (PDF)
+│   └── Team9_Robotic_Hand_Report.html # Clean HTML source for the Technical Report
 └── robotic_hand_project/
     ├── arduino_firmware/
     │   └── hand_v2/

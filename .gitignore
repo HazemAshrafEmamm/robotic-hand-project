@@ -13,3 +13,9 @@ slprj/
 
 # macOS
 .DS_Store
+
+# Report build source & local-only reference assets
+docs/Team9_Robotic_Hand_Report.html
+assets/report_images/Robotic_Projects_Studens_Guidelines (1).pdf
+assets/report_images/team9_members.png
+assets/report_images/my university logo.jpg
