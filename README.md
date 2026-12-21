@@ -1,26 +1,9 @@
 # 5-DOF Vision-Guided Robotic Hand Emulator
 
-**University / Course:** Helwan National University (HNU) — *Robotic Systems Programming* (Assist. Prof. Rasha Fathy Aly Mostafa)  
-**Team:** **TEAM 9** — 5-DOF Tendon-Driven Anthropomorphic Robotic Hand
+**Author:** Hazem Ashraf Emam  
+**Course:** Robotic Systems Programming — Helwan National University (HNU)
 
 An end-to-end real-time robotic hand emulation pipeline that tracks human hand gestures (and binary/line-art silhouettes) in Python, filters and visualizes them through a 3D Digital Twin in MATLAB/Simulink (Simscape Multibody), and actuates a 5-DOF tendon-driven physical robotic hand via Arduino Uno.
-
-### Quick Links
-- **Full Demo Video (2× Speed):** [Watch `Robotics_hand_video_x2.mp4`](assets/video/Robotics_hand_video_x2.mp4)
-- **Full Technical Report (PDF):** [Read `Team9_Robotic_Hand_Report.pdf`](docs/Team9_Robotic_Hand_Report.pdf)
-
----
-
-## Team 9
-
-| # | Student Name | ID Code | Sub-Team |
-| :---: | :--- | :---: | :--- |
-| 1 | حازم أشرف امام احمد (Hazem Ashraf Emam Ahmed) | `921220042` | **Hardware & Embedded** |
-| 2 | زياد محمد ثروت محمد (Ziad Mohamed Tharwat) | `921220053` | **Hardware & Embedded** |
-| 3 | سلمان محمود عاشور عبد الصمد (Salman Mahmoud Ashour) | `921220057` | **Computer Vision** |
-| 4 | خالد احمد أبو السعود دياب (Khaled Ahmed Abouelsoud) | `921220045` | **Computer Vision** |
-| 5 | اروى سعد احمد رجب (Arwa Saad Ahmed Ragab) | `921220024` | **MATLAB Simulation** |
-| 6 | حازم احمد عبد الجيد عبد اللطيف (Hazem Ahmed Abdelgied) | `921220041` | **MATLAB Simulation** |
 
 ---
 
@@ -107,12 +90,7 @@ RoboticsHandProject/
 ├── assets/
 │   ├── hardware_demos/                # 5 physical Round-1 gesture demo photos
 │   ├── report_images/                 # Simulink, MATLAB 3D, hardware assembly, & Test Pro live screenshots
-│   ├── test_images/                   # Binary & line-art test silhouettes (peace_v_dark.jpeg, peace_parallel_light.png)
-│   └── video/
-│       └── Robotics_hand_video_x2.mp4 # Full system demo video (2x speed)
-├── docs/
-│   ├── Team9_Robotic_Hand_Report.pdf  # Final print-ready Technical Report (PDF)
-│   └── Team9_Robotic_Hand_Report.html # Clean HTML source for the Technical Report
+│   └── test_images/                   # Binary & line-art test silhouettes (peace_v_dark.jpeg, peace_parallel_light.png)
 └── robotic_hand_project/
     ├── arduino_firmware/
     │   └── hand_v2/
